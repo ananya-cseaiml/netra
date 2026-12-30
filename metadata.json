@@ -1,0 +1,6 @@
+{
+  "name": "NETRA",
+  "description": "ML-Powered Intelligent Network Traffic Monitoring and Management System. Monitor. Understand. Predict. Manage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
