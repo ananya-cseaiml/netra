@@ -51,14 +51,28 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   window.clearTimeout(timer);
 
   const text = await res.text();
-  let data: any = {};
-  try {
-    data = text ? JSON.parse(text) : {};
-  } catch {
-    data = { error: text || `HTTP ${res.status}` };
+  let data: any = null;
+  let parsedOk = false;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+      parsedOk = true;
+    } catch {
+      parsedOk = false;
+    }
   }
   if (!res.ok) {
-    throw new Error(data.error || data.detail || `Request failed (${res.status})`);
+    const errMsg =
+      (parsedOk && data && typeof data === 'object' && (data.error || data.detail)) ||
+      (text && !text.trimStart().startsWith('<') ? text.slice(0, 240) : '') ||
+      `Request failed (${res.status})`;
+    throw new Error(String(errMsg));
+  }
+  if (!parsedOk || data === null || typeof data !== 'object') {
+    const snippet = text.trimStart().startsWith('<')
+      ? 'received HTML instead of JSON (check backend URL or server routing)'
+      : 'received empty or non-JSON response';
+    throw new Error(`Unexpected response from NETRA backend on ${path}: ${snippet}.`);
   }
   return data as T;
 }

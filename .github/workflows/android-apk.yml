@@ -49,13 +49,104 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Ensure Android SDK Platform 35 & Build Tools are installed
+      - name: Set up Android SDK (API 35, Build Tools 35.0.0 & 34.0.0)
+        shell: bash
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          set -euo pipefail
+
+          # Resolve Android SDK root (reuse Ubuntu runner SDK if present, otherwise use $HOME/android-sdk)
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "${ANDROID_HOME}" ]; then
+            SDK_ROOT="${ANDROID_HOME}"
+          elif [ -n "${ANDROID_SDK_ROOT:-}" ] && [ -d "${ANDROID_SDK_ROOT}" ]; then
+            SDK_ROOT="${ANDROID_SDK_ROOT}"
+          elif [ -d "/usr/local/lib/android/sdk" ]; then
+            SDK_ROOT="/usr/local/lib/android/sdk"
+          else
+            SDK_ROOT="${HOME}/android-sdk"
+          fi
+          mkdir -p "${SDK_ROOT}"
+
+          echo "Using Android SDK root: ${SDK_ROOT}"
+          echo "Java version:"
+          java -version
+
+          # Locate or install Android SDK command-line tools (latest)
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          NEED_CMDLINE_TOOLS=0
+          if [ ! -x "${SDKMANAGER}" ]; then
+            echo "cmdline-tools/latest/bin/sdkmanager not found — will download official command-line tools."
+            NEED_CMDLINE_TOOLS=1
+          elif ! "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --version; then
+            echo "Existing sdkmanager failed to run — will reinstall official command-line tools."
+            NEED_CMDLINE_TOOLS=1
+          fi
+
+          if [ "${NEED_CMDLINE_TOOLS}" -eq 1 ]; then
+            CMDLINE_TOOLS_URL="https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+            TMP_DIR="$(mktemp -d)"
+            trap 'rm -rf "${TMP_DIR}"' EXIT
+
+            echo "Downloading ${CMDLINE_TOOLS_URL} ..."
+            curl -fSL --retry 3 --retry-delay 5 "${CMDLINE_TOOLS_URL}" -o "${TMP_DIR}/cmdline-tools.zip"
+            unzip -q "${TMP_DIR}/cmdline-tools.zip" -d "${TMP_DIR}/extracted"
+
+            mkdir -p "${SDK_ROOT}/cmdline-tools"
+            rm -rf "${SDK_ROOT}/cmdline-tools/latest"
+            mv "${TMP_DIR}/extracted/cmdline-tools" "${SDK_ROOT}/cmdline-tools/latest"
+            chmod -R +x "${SDK_ROOT}/cmdline-tools/latest/bin"
+
+            rm -rf "${TMP_DIR}"
+            trap - EXIT
+          fi
+
+          echo "sdkmanager version:"
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --version
+
+          # Export SDK environment variables for all subsequent steps
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          echo "${SDK_ROOT}/cmdline-tools/latest/bin" >> "${GITHUB_PATH}"
+          echo "${SDK_ROOT}/platform-tools" >> "${GITHUB_PATH}"
+
+          # Accept Android SDK licenses safely (ignore SIGPIPE from `yes`, check sdkmanager exit code)
+          echo "Accepting Android SDK licenses..."
+          set +eo pipefail
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /tmp/sdk-licenses.log 2>&1
+          LICENSES_RC=${PIPESTATUS[1]}
+          set -eo pipefail
+          if [ "${LICENSES_RC}" -ne 0 ]; then
+            cat /tmp/sdk-licenses.log
+            echo "::error::sdkmanager --licenses failed with exit code ${LICENSES_RC}"
+            exit "${LICENSES_RC}"
+          fi
+          rm -f /tmp/sdk-licenses.log
+
+          # Install exact packages required by project (compileSdk 35, targetSdk 35, AGP 8.7.2)
+          echo "Installing platform-tools, platforms;android-35, build-tools;35.0.0, and build-tools;34.0.0..."
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "build-tools;34.0.0"
+
+          # Verify required SDK artifacts exist before invoking Gradle
+          for REQUIRED_PATH in \
+            "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" \
+            "${SDK_ROOT}/platform-tools" \
+            "${SDK_ROOT}/platforms/android-35/android.jar" \
+            "${SDK_ROOT}/build-tools/35.0.0" \
+            "${SDK_ROOT}/build-tools/34.0.0"; do
+            if [ ! -e "${REQUIRED_PATH}" ]; then
+              echo "::error::Expected Android SDK path is missing: ${REQUIRED_PATH}"
+              ls -la "${SDK_ROOT}" || true
+              ls -la "${SDK_ROOT}/platforms" || true
+              ls -la "${SDK_ROOT}/build-tools" || true
+              exit 1
+            fi
+          done
+
+          echo "Android SDK verified successfully."
+          ls -la "${SDK_ROOT}/platforms" "${SDK_ROOT}/build-tools"
 
       - name: Cache Gradle packages
         uses: actions/cache@v4
@@ -85,11 +176,20 @@ jobs:
       - name: Synchronize Capacitor Android project
         run: npx cap sync android
 
-      - name: Make Gradle wrapper executable
-        run: chmod +x android/gradlew
+      - name: Configure Gradle Android SDK path and wrapper permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
+          chmod +x android/gradlew
+          echo "Configured android/local.properties:"
+          cat android/local.properties
 
       - name: Build Android debug APK
         working-directory: android
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Verify generated APK exists

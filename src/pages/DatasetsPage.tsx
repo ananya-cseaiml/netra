@@ -33,9 +33,15 @@ export function DatasetsPage({
         api.datasets(),
         api.history(20).catch(() => ({ events: [], congestion_history: [] })),
       ]);
+      if (!Array.isArray(res?.datasets)) {
+        throw new Error('Unexpected response format from /api/datasets (missing datasets list).');
+      }
       setDatasets(res.datasets);
+      const events = Array.isArray(hist?.events) ? hist.events : [];
       setProcessingHistory(
-        (hist.events || []).filter((ev) => ev.event_type.startsWith('dataset_') || ev.event_type === 'upload'),
+        events.filter(
+          (ev) => typeof ev?.event_type === 'string' && (ev.event_type.startsWith('dataset_') || ev.event_type === 'upload'),
+        ),
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load datasets.');
@@ -56,8 +62,9 @@ export function DatasetsPage({
     try {
       const res = await api.uploadDataset(file);
       setUploadReport(res);
+      const count = res?.stats?.cleaned_rows ?? res?.stats?.flows_extracted ?? 0;
       setFeedback(
-        `Uploaded "${res.name}" (${res.stats.cleaned_rows ?? res.stats.flows_extracted} valid flows). All three ML models were retrained automatically.`,
+        `Uploaded "${res?.name || file.name}" (${count} valid flows). All three ML models were retrained automatically.`,
       );
       await load();
       onDatasetChanged();
@@ -117,7 +124,11 @@ export function DatasetsPage({
   const handlePreview = async (id: string) => {
     setError(null);
     try {
-      setPreview(await api.previewDataset(id));
+      const res = await api.previewDataset(id);
+      if (!res?.dataset || !Array.isArray(res?.preview)) {
+        throw new Error('Unexpected response format from dataset preview endpoint.');
+      }
+      setPreview(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to preview dataset.');
     }
@@ -328,14 +339,14 @@ export function DatasetsPage({
                   <tr key={ds.id} className="hover:bg-[#111D33]/50">
                     <td className="py-2.5 pr-3">
                       <div className="font-medium text-slate-100">{ds.name}</div>
-                      <div className="text-[11px] font-mono text-slate-500">{ds.id} · {ds.created_at.slice(0, 10)}</div>
+                      <div className="text-[11px] font-mono text-slate-500">{ds.id} · {typeof ds.created_at === 'string' ? ds.created_at.slice(0, 10) : '—'}</div>
                     </td>
                     <td className={`py-2.5 pr-3 whitespace-nowrap ${ds.is_synthetic ? 'text-amber-300' : 'text-cyan-300'}`}>
                       {ds.is_synthetic ? 'Synthetic Demo' : ds.source_type === 'pcap_upload' ? 'PCAP Upload' : 'CSV Upload'}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-right text-slate-200">{ds.cleaned_row_count.toLocaleString()}</td>
-                    <td className="py-2.5 pr-3 font-mono text-right text-slate-400">{ds.missing_values}</td>
-                    <td className="py-2.5 pr-3 font-mono text-right text-slate-400">{ds.duplicate_rows}</td>
+                    <td className="py-2.5 pr-3 font-mono text-right text-slate-200">{Number(ds.cleaned_row_count ?? 0).toLocaleString()}</td>
+                    <td className="py-2.5 pr-3 font-mono text-right text-slate-400">{ds.missing_values ?? 0}</td>
+                    <td className="py-2.5 pr-3 font-mono text-right text-slate-400">{ds.duplicate_rows ?? 0}</td>
                     <td className="py-2.5 pr-3 whitespace-nowrap text-slate-200">
                       {ds.is_active ? 'Active' : 'Stored'}
                     </td>
@@ -505,8 +516,8 @@ export function DatasetsPage({
               <tbody className="divide-y divide-[#142036]">
                 {processingHistory.slice(0, 12).map((ev) => (
                   <tr key={ev.id}>
-                    <td className="py-2 pr-3 font-mono text-slate-400 whitespace-nowrap">{ev.created_at.slice(0, 19).replace('T', ' ')}</td>
-                    <td className="py-2 pr-3 font-mono text-cyan-300 whitespace-nowrap">{ev.event_type.replace('_', ' ')}</td>
+                    <td className="py-2 pr-3 font-mono text-slate-400 whitespace-nowrap">{typeof ev.created_at === 'string' ? ev.created_at.slice(0, 19).replace('T', ' ') : '—'}</td>
+                    <td className="py-2 pr-3 font-mono text-cyan-300 whitespace-nowrap">{typeof ev.event_type === 'string' ? ev.event_type.replace('_', ' ') : 'event'}</td>
                     <td className="py-2 text-slate-200">{ev.summary}</td>
                   </tr>
                 ))}

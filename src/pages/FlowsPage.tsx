@@ -40,9 +40,12 @@ export function FlowsPage({ refreshTick }: { refreshTick: number }) {
         page: targetPage,
         page_size: pageSize,
       });
+      if (!Array.isArray(res?.items)) {
+        throw new Error('Unexpected response format from /api/flows (missing items list).');
+      }
       setItems(res.items);
-      setTotal(res.total);
-      setPage(res.page);
+      setTotal(Number(res.total ?? res.items.length));
+      setPage(Number(res.page ?? targetPage));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load network flows.');
     } finally {
