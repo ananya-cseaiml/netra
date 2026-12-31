@@ -71,7 +71,8 @@ ALLOWED_UPLOAD_EXTS = {".csv", ".pcap", ".pcapng"}
 CORS_ORIGINS = [
     o.strip()
     for o in os.environ.get(
-        "NETRA_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        "NETRA_CORS_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000,https://localhost,capacitor://localhost",
     ).split(",")
     if o.strip()
 ]

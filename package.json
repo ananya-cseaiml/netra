@@ -10,9 +10,18 @@
     "preview": "vite preview",
     "clean": "node -e \"const fs=require('fs'); for(const p of ['dist','server.js']) fs.rmSync(p,{recursive:true,force:true});\"",
     "lint": "tsc --noEmit",
+    "build:mobile": "vite build && cap sync android",
+    "cap:sync": "cap sync android",
+    "cap:open:android": "cap open android",
     "test:python": "node -e \"const {spawnSync}=require('child_process'); const fs=require('fs'); const env=(process.env.NETRA_PYTHON_BIN||'').trim(); const custom=env?[env.includes(' ')&&!fs.existsSync(env)?env.split(/\\s+/):[env]]:[]; const fallback=process.platform==='win32'?[['py','-3'],['python'],['python3']]:[['python3'],['python']]; for(const [b,...a] of [...custom,...fallback]){const r=spawnSync(b,[...a,'-m','unittest','discover','-s','backend/tests','-p','test_engine_*.py','-v'],{stdio:'inherit'}); if(r.status!==null && r.error===undefined) process.exit(r.status);} console.error('Python 3 not found. Set NETRA_PYTHON_BIN.'); process.exit(1);\""
   },
   "dependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/cli": "^7.4.0",
+    "@capacitor/core": "^7.4.0",
+    "@capacitor/network": "^7.0.1",
+    "@capacitor/splash-screen": "^7.0.1",
+    "@capacitor/status-bar": "^7.0.1",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/multer": "^2.3.0",

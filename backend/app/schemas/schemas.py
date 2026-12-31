@@ -9,6 +9,12 @@ class MonitorStartRequest(BaseModel):
     mode: str = Field(default="offline_snapshot", pattern="^(live_scapy|live_counters|offline_snapshot)$")
 
 
+class LiveStartRequest(BaseModel):
+    interface_name: str = Field(..., min_length=1, max_length=128)
+    mode: str = Field(default="live_scapy", pattern="^(live_scapy|live_counters)$")
+    duration_limit_sec: int = Field(default=300, ge=10, le=86400)
+
+
 class ClassifyFlowRequest(BaseModel):
     flow_duration: float = Field(..., gt=0)
     fwd_packets: int = Field(..., ge=1)

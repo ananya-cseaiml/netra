@@ -4,13 +4,15 @@ Uses ONE consistent SQLite database (app.core.config.DB_PATH) and the canonical
 Scikit-learn + Joblib ML modules (app.ml.sklearn_runner) for training, evaluation,
 and prediction.
 """
+import asyncio
+import json
 import os
 import sys
 import uuid
 from pathlib import Path
 from typing import Optional
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import PlainTextResponse, StreamingResponse
 
 # Ensure backend root is importable
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -25,9 +27,16 @@ netra_engine.DB_PATH = DB_PATH
 netra_engine.DATASETS_DIR = DATA_DIR
 netra_engine.MODELS_DIR = MODELS_DIR
 
+from app.collectors.monitor import (
+    PSUTIL_AVAILABLE,
+    SCAPY_AVAILABLE,
+    list_interfaces_detailed,
+    live_manager,
+)
 from app.ml import sklearn_runner
 from app.schemas.schemas import (
     ClassifyFlowRequest,
+    LiveStartRequest,
     MonitorStartRequest,
     SensitivityUpdateRequest,
     SettingsUpdateRequest,
@@ -76,6 +85,83 @@ def monitor_poll(session_id: str = Query(...)):
 @router.post("/monitor/stop")
 def monitor_stop(session_id: str = Query(...)):
     return netra_engine.dispatch("monitor_stop", {"session_id": session_id})
+
+
+# ---------------------------------------------------------------------------
+# Genuine Live Network Capture Endpoints (Scapy + Psutil + SSE)
+# ---------------------------------------------------------------------------
+
+@router.get("/live/interfaces")
+def live_interfaces():
+    ifaces = list_interfaces_detailed()
+    with netra_engine.db_conn() as conn:
+        sessions = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM monitoring_sessions ORDER BY started_at DESC LIMIT 12"
+            ).fetchall()
+        ]
+    return {
+        "interfaces": ifaces,
+        "scapy_available": SCAPY_AVAILABLE,
+        "psutil_available": PSUTIL_AVAILABLE,
+        "supports_raw_capture": SCAPY_AVAILABLE,
+        "active_status": live_manager.snapshot().get("status", "stopped"),
+        "sessions": sessions,
+    }
+
+
+@router.get("/live/status")
+def live_status():
+    return live_manager.snapshot()
+
+
+@router.post("/live/start")
+def live_start(body: LiveStartRequest):
+    try:
+        return live_manager.start(
+            interface_name=body.interface_name,
+            mode=body.mode,
+            duration_limit_sec=body.duration_limit_sec,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+
+
+@router.post("/live/stop")
+def live_stop():
+    return live_manager.stop()
+
+
+@router.post("/live/clear")
+def live_clear():
+    return live_manager.clear()
+
+
+@router.get("/live/stream")
+async def live_stream(request: Request):
+    async def event_generator():
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+                snap = live_manager.snapshot()
+                yield f"event: snapshot\ndata: {json.dumps(snap)}\n\n"
+                await asyncio.sleep(1.0)
+        except asyncio.CancelledError:
+            return
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/classification")

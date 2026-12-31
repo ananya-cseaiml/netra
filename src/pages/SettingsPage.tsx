@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Download, RefreshCw, Save } from 'lucide-react';
-import { api, triggerDownload } from '../services/api';
+import { CheckCircle2, Download, Globe, RefreshCw, RotateCcw, Save } from 'lucide-react';
+import { api, testBackendConnection, triggerDownload } from '../services/api';
+import {
+  clearApiBaseUrl,
+  getApiBaseUrl,
+  getPlatformName,
+  isNativeApp,
+  setApiBaseUrl,
+  validateApiBaseUrl,
+} from '../services/config';
 import type { HealthResponse, InterfaceInfo, NetraSettings } from '../types/netra';
 import { ErrorBanner, LoadingState, Panel } from '../components/UiPrimitives';
 
@@ -18,6 +26,64 @@ export function SettingsPage({
   const [training, setTraining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Backend HTTPS URL settings (works even when remote backend is offline)
+  const [backendUrlInput, setBackendUrlInput] = useState(() => getApiBaseUrl());
+  const [connBusy, setConnBusy] = useState(false);
+  const [connError, setConnError] = useState<string | null>(null);
+  const [connSuccess, setConnSuccess] = useState<string | null>(null);
+  const nativeAndroid = isNativeApp();
+
+  const handleTestBackend = async () => {
+    setConnError(null);
+    setConnSuccess(null);
+    const check = validateApiBaseUrl(backendUrlInput, nativeAndroid);
+    if (!check.ok) {
+      setConnError(check.error || 'Invalid backend URL.');
+      return;
+    }
+    if (!check.normalized) {
+      setConnSuccess('Using same-origin web proxy (/api/*).');
+      return;
+    }
+    setConnBusy(true);
+    try {
+      const h = await testBackendConnection(check.normalized);
+      setConnSuccess(`Connected to ${h.engine} (${h.status}). SQLite ${h.sqlite_version || 'ready'}.`);
+    } catch (e) {
+      setConnError(e instanceof Error ? e.message : 'Backend connection failed.');
+    } finally {
+      setConnBusy(false);
+    }
+  };
+
+  const handleSaveBackendUrl = () => {
+    setConnError(null);
+    setConnSuccess(null);
+    const res = setApiBaseUrl(backendUrlInput);
+    if (!res.ok) {
+      setConnError(res.error || 'Invalid backend URL.');
+      return;
+    }
+    setBackendUrlInput(res.normalized);
+    setConnSuccess(
+      res.normalized
+        ? `Saved HTTPS backend URL: ${res.normalized}. Reloading settings...`
+        : 'Cleared custom URL. Using same-origin web proxy (/api/*).',
+    );
+    onSettingsSaved();
+    void load();
+  };
+
+  const handleResetBackendUrl = () => {
+    clearApiBaseUrl();
+    const fallback = getApiBaseUrl();
+    setBackendUrlInput(fallback);
+    setConnError(null);
+    setConnSuccess(fallback ? `Reset to build default: ${fallback}` : 'Reset to same-origin web proxy.');
+    onSettingsSaved();
+    void load();
+  };
 
   const load = async () => {
     setLoading(true);
@@ -74,11 +140,95 @@ export function SettingsPage({
     }
   };
 
-  if (loading && !settings) return <LoadingState message="Loading NETRA configuration..." />;
-  if (!settings) return <ErrorBanner message={error || 'Unable to load settings.'} onRetry={load} />;
+  const backendConnectionPanel = (
+    <Panel
+      title="Backend Connection (HTTPS API)"
+      subtitle={
+        nativeAndroid
+          ? 'Android requires a hosted FastAPI backend served over HTTPS. Do not use localhost.'
+          : `Platform: ${getPlatformName()} · Leave blank on web to use the built-in Express proxy (/api/*)`
+      }
+    >
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Globe className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={backendUrlInput}
+              onChange={(e) => setBackendUrlInput(e.target.value)}
+              placeholder="https://netra-api.yourdomain.com"
+              className="w-full pl-9 pr-3 py-2.5 text-sm font-mono bg-[#060B14] border border-[#24344F] rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleTestBackend}
+              disabled={connBusy}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-slate-200 bg-[#131F36] hover:bg-[#1B2C4B] border border-[#243656] rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${connBusy ? 'animate-spin' : ''}`} />
+              Test
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveBackendUrl}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save URL
+            </button>
+            <button
+              type="button"
+              onClick={handleResetBackendUrl}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-300 hover:text-white bg-[#0F1B30] hover:bg-[#172744] border border-[#243656] rounded-lg cursor-pointer"
+              title="Reset to default"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+        {connError && <ErrorBanner message={connError} />}
+        {connSuccess && (
+          <div className="rounded-lg bg-emerald-950/35 border border-emerald-500/35 px-3.5 py-2.5 flex items-center gap-2 text-xs text-emerald-200">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{connSuccess}</span>
+          </div>
+        )}
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          Your FastAPI backend runs separately with Scikit-learn, SQLite, and Joblib. Ensure the server enables CORS for{' '}
+          <span className="font-mono text-cyan-300">https://localhost</span> and{' '}
+          <span className="font-mono text-cyan-300">capacitor://localhost</span> when connecting from the Android APK.
+        </p>
+      </div>
+    </Panel>
+  );
+
+  if (loading && !settings) {
+    return (
+      <div className="space-y-5">
+        {backendConnectionPanel}
+        <LoadingState message="Loading NETRA configuration..." />
+      </div>
+    );
+  }
+  if (!settings) {
+    return (
+      <div className="space-y-5">
+        {backendConnectionPanel}
+        <ErrorBanner message={error || 'Unable to load settings from backend.'} onRetry={load} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
+      {backendConnectionPanel}
       {error && <ErrorBanner message={error} />}
       {notice && (
         <div className="rounded-lg bg-emerald-950/35 border border-emerald-500/35 px-4 py-2.5 text-xs text-emerald-200">

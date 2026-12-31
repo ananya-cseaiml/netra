@@ -183,7 +183,7 @@ export function EvaluationPage({
           >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
               <div className="lg:col-span-5 h-[200px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                   <BarChart data={cmpData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                     <XAxis dataKey="model" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -302,7 +302,7 @@ export function EvaluationPage({
           <div className="lg:col-span-6">
             <div className="text-xs font-medium text-slate-300 mb-2">Feature Importances (Gini Reduction)</div>
             <div className="h-[220px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <BarChart data={importances} layout="vertical" margin={{ top: 0, right: 12, left: 28, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#18253D" horizontal={false} />
                   <XAxis type="number" tick={{ fill: '#94A3B8', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -325,7 +325,7 @@ export function EvaluationPage({
           <KpiMetric label="False-Positive Rate" value={iso?.metrics?.false_positive_rate !== null && iso?.metrics?.false_positive_rate !== undefined ? `${(iso.metrics.false_positive_rate * 100).toFixed(2)}%` : 'N/A'} tone="amber" />
         </div>
         <div className="h-[200px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
             <BarChart data={iso?.metrics?.score_histogram || []} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
               <XAxis dataKey="range" tick={{ fill: '#94A3B8', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -345,7 +345,7 @@ export function EvaluationPage({
           <KpiMetric label="R² Score (Test)" value={reg?.metrics?.r2 !== null && reg?.metrics?.r2 !== undefined ? reg.metrics.r2.toFixed(4) : '—'} tone="emerald" />
         </div>
         <div className="h-[230px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
             <LineChart data={chartWindows} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
               <XAxis dataKey="label" tick={{ fill: '#94A3B8', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />

@@ -136,7 +136,7 @@ export function AnomaliesPage({ refreshTick }: { refreshTick: number }) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Panel title="Anomaly Score Distribution" subtitle="Isolation Forest scores normalized [0.0 – 1.0]" className="lg:col-span-6">
           <div className="h-[240px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <BarChart data={m.score_histogram || []} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="range" tick={{ fill: '#94A3B8', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -155,7 +155,7 @@ export function AnomaliesPage({ refreshTick }: { refreshTick: number }) {
 
         <Panel title="Anomaly Timestamps Over Windows" subtitle="Count of flagged statistical outliers across time" className="lg:col-span-6">
           <div className="h-[240px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <LineChart data={timeline} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="label" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={24} />

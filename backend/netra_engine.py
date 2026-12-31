@@ -2106,6 +2106,92 @@ def get_network_interfaces() -> List[Dict[str, Any]]:
     return interfaces
 
 
+def get_network_interfaces_detailed() -> List[Dict[str, Any]]:
+    """Read real host interface metadata (status, MAC, MTU, speed, IPv4, RX/TX) using Python stdlib only."""
+    import socket
+    interfaces: List[Dict[str, Any]] = []
+    proc_path = Path("/proc/net/dev")
+    sys_net = Path("/sys/class/net")
+
+    def _get_ipv4(iface_name: str) -> Optional[str]:
+        try:
+            import fcntl
+            import struct
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                packed = struct.pack("256s", iface_name[:15].encode("utf-8"))
+                res = fcntl.ioctl(sock.fileno(), 0x8915, packed)  # SIOCGIFADDR
+                return socket.inet_ntoa(res[20:24])
+            finally:
+                sock.close()
+        except Exception:
+            return None
+
+    if proc_path.exists():
+        lines = proc_path.read_text(encoding="utf-8", errors="ignore").splitlines()[2:]
+        for line in lines:
+            if ":" not in line:
+                continue
+            name, rest = line.split(":", 1)
+            name = name.strip()
+            parts = rest.split()
+            if len(parts) < 16:
+                continue
+            status = "unknown"
+            mac: Optional[str] = None
+            mtu: Optional[int] = None
+            speed_mbps: Optional[int] = None
+            sdir = sys_net / name
+            if sdir.exists():
+                try:
+                    raw_state = (sdir / "operstate").read_text(encoding="utf-8").strip().lower()
+                    if raw_state in ("up", "down", "dormant"):
+                        status = "up" if raw_state == "up" else "down"
+                except Exception:
+                    pass
+                try:
+                    raw_mac = (sdir / "address").read_text(encoding="utf-8").strip().upper()
+                    if raw_mac and raw_mac != "00:00:00:00:00:00":
+                        mac = raw_mac
+                except Exception:
+                    pass
+                try:
+                    val = int((sdir / "mtu").read_text(encoding="utf-8").strip())
+                    if val > 0:
+                        mtu = val
+                except Exception:
+                    pass
+                try:
+                    val = int((sdir / "speed").read_text(encoding="utf-8").strip())
+                    if val > 0:
+                        speed_mbps = val
+                except Exception:
+                    pass
+            interfaces.append({
+                "name": name,
+                "status": status,
+                "speed_mbps": speed_mbps,
+                "mtu": mtu,
+                "ipv4": _get_ipv4(name),
+                "ipv6": None,
+                "mac_address": mac,
+                "rx_bytes": int(parts[0]),
+                "rx_packets": int(parts[1]),
+                "rx_errors": int(parts[2]),
+                "tx_bytes": int(parts[8]),
+                "tx_packets": int(parts[9]),
+                "tx_errors": int(parts[10]),
+                "source": "/proc/net/dev",
+                "supports_raw_capture": False,
+                "scapy_available": False,
+                "capture_note": (
+                    "Embedded preview engine runs without Scapy/Npcap or raw socket privileges. "
+                    "OS interface RX/TX byte and packet counters are real; raw packet sniffing requires local FastAPI + Scapy + Npcap/Admin."
+                ),
+            })
+    return interfaces
+
+
 # ---------------------------------------------------------------------------
 # Intelligent Recommendation Engine (Recommendation-Only)
 # ---------------------------------------------------------------------------
@@ -2408,6 +2494,26 @@ def dispatch(action: str, payload: Dict[str, Any]) -> Dict[str, Any]:
                 "interfaces": get_network_interfaces(),
                 "monitoring_mode": "safe_offline_counters",
                 "sessions": [dict(r) for r in conn.execute("SELECT * FROM monitoring_sessions ORDER BY started_at DESC LIMIT 10").fetchall()],
+            }
+
+        if action == "live_interfaces":
+            return {
+                "interfaces": get_network_interfaces_detailed(),
+                "scapy_available": False,
+                "psutil_available": False,
+                "supports_raw_capture": False,
+                "sessions": [dict(r) for r in conn.execute("SELECT * FROM monitoring_sessions ORDER BY started_at DESC LIMIT 12").fetchall()],
+            }
+
+        if action == "live_counters_sample":
+            target_name = str(payload.get("interface_name", "")).strip()
+            ifaces = get_network_interfaces_detailed()
+            matched = next((i for i in ifaces if i["name"] == target_name), None)
+            if matched is None:
+                raise ValueError(f"Network interface '{target_name}' was not found on this host.")
+            return {
+                "interface": matched,
+                "timestamp": _utc_now_iso(),
             }
 
         if action == "monitor_start":

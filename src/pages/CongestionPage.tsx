@@ -95,7 +95,7 @@ export function CongestionPage({ refreshTick }: { refreshTick: number }) {
         subtitle={m.chronological_split || 'Strict chronological train/test separation to prevent data leakage'}
       >
         <div className="h-[300px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
             <LineChart data={chartData} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
               <XAxis dataKey="label" tick={{ fill: '#94A3B8', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />
@@ -118,7 +118,7 @@ export function CongestionPage({ refreshTick }: { refreshTick: number }) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Panel title="Expected Traffic Volume (Forecast)" subtitle="Projected MB per upcoming 1-minute window" className="lg:col-span-5">
           <div className="h-[220px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <BarChart data={data.forecast} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="step" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} />

@@ -4,6 +4,8 @@ import type {
   DatasetInfo,
   HealthResponse,
   InterfaceInfo,
+  LiveInterfacesResponse,
+  LiveSnapshot,
   ModelMeta,
   MonitoringSession,
   NetraSettings,
@@ -11,15 +13,43 @@ import type {
   OverviewData,
   Recommendation,
 } from '../types/netra';
+import { apiUrl, getApiBaseUrl, isNativeApp } from './config';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: {
-      ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(init?.headers || {}),
-    },
-  });
+  if (isNativeApp() && !getApiBaseUrl()) {
+    throw new Error(
+      'No HTTPS backend URL is configured for this Android app. Open Settings → Backend Connection to set your hosted FastAPI server URL.',
+    );
+  }
+
+  const controller = new AbortController();
+  const timeoutMs = init?.body instanceof FormData ? 90000 : 25000;
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), {
+      ...init,
+      signal: init?.signal || controller.signal,
+      headers: {
+        ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(init?.headers || {}),
+      },
+    });
+  } catch (err) {
+    window.clearTimeout(timer);
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Request timed out waiting for the NETRA backend. Check your connection and server status.');
+    }
+    const base = getApiBaseUrl();
+    throw new Error(
+      base
+        ? `Unable to reach NETRA backend (${base}). Check internet connectivity, HTTPS certificate, and CORS configuration.`
+        : 'Unable to reach NETRA backend. Verify the server is running and try again.',
+    );
+  }
+  window.clearTimeout(timer);
+
   const text = await res.text();
   let data: any = {};
   try {
@@ -52,6 +82,15 @@ export const api = {
       `/api/monitor/stop?session_id=${encodeURIComponent(sessionId)}`,
       { method: 'POST' },
     ),
+  liveInterfaces: () => request<LiveInterfacesResponse>('/api/live/interfaces'),
+  liveStatus: () => request<LiveSnapshot>('/api/live/status'),
+  startLive: (body: { interface_name: string; mode: 'live_scapy' | 'live_counters'; duration_limit_sec: number }) =>
+    request<LiveSnapshot>('/api/live/start', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  stopLive: () => request<LiveSnapshot>('/api/live/stop', { method: 'POST' }),
+  clearLive: () => request<LiveSnapshot>('/api/live/clear', { method: 'POST' }),
   classification: () =>
     request<{
       model: ModelMeta | null;
@@ -161,9 +200,60 @@ export const api = {
 
 export function triggerDownload(url: string, filename: string) {
   const a = document.createElement('a');
-  a.href = url;
+  a.href = apiUrl(url);
   a.download = filename;
+  a.target = isNativeApp() ? '_blank' : '_self';
+  a.rel = 'noopener noreferrer';
   document.body.appendChild(a);
   a.click();
   a.remove();
+}
+
+export async function testBackendConnection(baseUrl: string): Promise<HealthResponse> {
+  const target = `${baseUrl.replace(/\/+$/, '')}/api/health`;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(target, { signal: controller.signal });
+    window.clearTimeout(timer);
+    if (!res.ok) {
+      throw new Error(`Backend responded with HTTP ${res.status}.`);
+    }
+    return (await res.json()) as HealthResponse;
+  } catch (err) {
+    window.clearTimeout(timer);
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Connection test timed out after 10 seconds.');
+    }
+    throw new Error(
+      err instanceof Error ? err.message : 'Unable to reach backend. Verify HTTPS URL and CORS headers.',
+    );
+  }
+}
+
+export function subscribeLiveStream(
+  onSnapshot: (snap: LiveSnapshot) => void,
+  onConnectionChange?: (state: 'connected' | 'reconnecting' | 'error') => void,
+): () => void {
+  if (isNativeApp() && !getApiBaseUrl()) {
+    onConnectionChange?.('error');
+    return () => {};
+  }
+  const es = new EventSource(apiUrl('/api/live/stream'));
+  es.onopen = () => onConnectionChange?.('connected');
+  es.addEventListener('snapshot', (ev) => {
+    try {
+      const parsed = JSON.parse((ev as MessageEvent<string>).data) as LiveSnapshot;
+      onSnapshot(parsed);
+      onConnectionChange?.('connected');
+    } catch {
+      // ignore malformed chunk
+    }
+  });
+  es.onerror = () => {
+    onConnectionChange?.(es.readyState === EventSource.CONNECTING ? 'reconnecting' : 'error');
+  };
+  return () => {
+    es.close();
+  };
 }

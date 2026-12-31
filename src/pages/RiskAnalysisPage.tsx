@@ -97,7 +97,7 @@ export function RiskAnalysisPage({ refreshTick }: { refreshTick: number }) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Panel title="Overall Risk Distribution" subtitle="Flows grouped into Low, Medium, and High Risk" className="lg:col-span-5">
           <div className="h-[240px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <BarChart data={data.distribution} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="name" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -115,7 +115,7 @@ export function RiskAnalysisPage({ refreshTick }: { refreshTick: number }) {
 
         <Panel title="Risk Score Trends" subtitle="Mean and peak risk heuristic scores across time windows" className="lg:col-span-7">
           <div className="h-[240px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <LineChart data={trends} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="label" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={22} />

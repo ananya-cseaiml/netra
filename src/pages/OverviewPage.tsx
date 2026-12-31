@@ -46,9 +46,11 @@ const tooltipStyle = {
 
 export function OverviewPage({
   refreshTick,
+  liveStatus = 'stopped',
   onNavigate,
 }: {
   refreshTick: number;
+  liveStatus?: string;
   onNavigate: (id: ModuleId) => void;
 }) {
   const [data, setData] = useState<OverviewData | null>(null);
@@ -117,6 +119,7 @@ export function OverviewPage({
       : k.predicted_congestion_status === 'Moderate' || k.detected_anomalies > 0
       ? { label: 'Guarded', color: 'text-cyan-300' }
       : { label: 'Healthy', color: 'text-emerald-400' };
+  const isLiveRunning = liveStatus === 'running';
 
   return (
     <div className="space-y-5">
@@ -134,20 +137,30 @@ export function OverviewPage({
         </div>
       )}
 
-      <div className="rounded-lg bg-[#0D192E] border border-[#1E3254] px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs">
+      <div className="rounded-xl bg-[#0B1526] border border-[#1C2E4B] px-5 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-slate-400">Network Health:</span>
-          <strong className={networkHealth.color}>{networkHealth.label}</strong>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <span className="text-slate-400">
-            Active connections: <strong className="font-mono text-slate-200">{k.total_flows.toLocaleString()}</strong>
+          <strong className={`text-sm font-semibold ${networkHealth.color}`}>{networkHealth.label}</strong>
+          <span aria-hidden="true" className="text-slate-700">·</span>
+          <span className={isLiveRunning ? 'text-cyan-300 font-medium' : 'text-slate-400'}>
+            {isLiveRunning ? 'Live capture active' : 'Live monitoring stopped'}
           </span>
-          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span aria-hidden="true" className="text-slate-700">·</span>
+          <span className="text-slate-400">
+            Active flows: <strong className="font-mono text-slate-200">{k.total_flows.toLocaleString()}</strong>
+          </span>
+          <span aria-hidden="true" className="text-slate-700">·</span>
           <span className="text-slate-400">
             High-risk share: <strong className="font-mono text-slate-200">{(highRiskRatio * 100).toFixed(1)}%</strong>
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <button
+            onClick={() => onNavigate('monitoring')}
+            className="text-cyan-300 hover:text-cyan-200 font-medium cursor-pointer whitespace-nowrap"
+          >
+            {isLiveRunning ? 'View live capture →' : 'Open Live Monitor →'}
+          </button>
           {k.high_risk_flows > 0 && (
             <button
               onClick={() => onNavigate('risk')}
@@ -156,17 +169,9 @@ export function OverviewPage({
               {k.high_risk_flows} high-risk flows →
             </button>
           )}
-          {(k.predicted_congestion_status === 'High' || k.predicted_congestion_status === 'Critical') && (
-            <button
-              onClick={() => onNavigate('management')}
-              className="text-amber-300 hover:text-amber-200 cursor-pointer whitespace-nowrap"
-            >
-              QoS advice →
-            </button>
-          )}
           <button
             onClick={() => onNavigate('reports')}
-            className="text-cyan-300 hover:text-cyan-200 cursor-pointer whitespace-nowrap"
+            className="text-slate-300 hover:text-white cursor-pointer whitespace-nowrap"
           >
             Executive report →
           </button>
@@ -200,7 +205,7 @@ export function OverviewPage({
           className="lg:col-span-7"
         >
           <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <AreaChart data={series} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gradTotal" x1="0" y1="0" x2="0" y2="1">
@@ -224,7 +229,7 @@ export function OverviewPage({
           className="lg:col-span-5"
         >
           <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <LineChart data={series} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="label" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={24} />
@@ -243,7 +248,7 @@ export function OverviewPage({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         <Panel title="Traffic Category Distribution" subtitle="Random Forest predicted classes">
           <div className="h-[220px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <PieChart>
                 <Pie
                   data={data.category_distribution || []}
@@ -267,7 +272,7 @@ export function OverviewPage({
 
         <Panel title="Risk Distribution" subtitle="Heuristic + anomaly assessment">
           <div className="h-[220px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <BarChart data={data.risk_distribution || []} margin={{ top: 10, right: 10, left: -18, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="name" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -285,7 +290,7 @@ export function OverviewPage({
 
         <Panel title="Protocol Distribution" subtitle="Observed transport & application layers">
           <div className="h-[220px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <BarChart data={(data.protocol_distribution || []).slice(0, 6)} layout="vertical" margin={{ top: 4, right: 12, left: 6, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" horizontal={false} />
                 <XAxis type="number" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -318,7 +323,7 @@ export function OverviewPage({
           }
         >
           <div className="h-[230px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <LineChart data={series} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="label" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={24} />
@@ -346,7 +351,7 @@ export function OverviewPage({
           }
         >
           <div className="h-[230px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <BarChart data={series} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="label" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={24} />

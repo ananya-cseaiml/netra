@@ -155,7 +155,7 @@ export function ManagementPage({ refreshTick }: { refreshTick: number }) {
           >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
               <div className="lg:col-span-6 h-[220px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                   <BarChart data={comparisonData} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                     <XAxis dataKey="class" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={false} tickLine={false} />

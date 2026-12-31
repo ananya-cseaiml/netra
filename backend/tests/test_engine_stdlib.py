@@ -518,6 +518,52 @@ class TestNetraEngine(unittest.TestCase):
                 f"ORM column mismatch on table '{tbl_name}'",
             )
 
+    def test_35_live_interfaces_honest_capabilities(self):
+        res = netra_engine.dispatch("live_interfaces", {})
+        self.assertIn("interfaces", res)
+        self.assertFalse(res["scapy_available"])
+        self.assertFalse(res["supports_raw_capture"])
+        self.assertIsInstance(res["interfaces"], list)
+        if res["interfaces"]:
+            first = res["interfaces"][0]
+            for key in ("name", "status", "rx_bytes", "tx_bytes", "rx_packets", "tx_packets", "supports_raw_capture"):
+                self.assertIn(key, first)
+            self.assertFalse(first["supports_raw_capture"])
+
+    def test_36_live_counters_sample_validation(self):
+        res = netra_engine.dispatch("live_interfaces", {})
+        if res["interfaces"]:
+            name = res["interfaces"][0]["name"]
+            sample = netra_engine.dispatch("live_counters_sample", {"interface_name": name})
+            self.assertEqual(sample["interface"]["name"], name)
+            self.assertIn("timestamp", sample)
+        with self.assertRaises(ValueError):
+            netra_engine.dispatch("live_counters_sample", {"interface_name": "nonexistent_iface_xyz999"})
+
+    def test_37_live_capture_manager_feature_check(self):
+        from app.collectors.monitor import LiveCaptureManager, _FlowEntry
+        mgr = LiveCaptureManager()
+        snap = mgr.snapshot()
+        self.assertEqual(snap["status"], "stopped")
+        self.assertIn("direction_method", snap)
+        self.assertIn("stats", snap)
+        self.assertEqual(snap["stats"]["total_packets"], 0)
+        # Single-packet flow MUST report missing features instead of fabricating them
+        entry = _FlowEntry(
+            ("10.0.0.1", "10.0.0.2", 50000, 443, "TCP"),
+            "10.0.0.1", "10.0.0.2", 50000, 443, "TCP", "TLS", "outgoing", 120, 1700000000.0,
+        )
+        feats, missing = entry.to_feature_check()
+        self.assertIsNone(feats)
+        self.assertIn("flow_duration", missing)
+        self.assertIn("iat_mean", missing)
+        # Multi-packet flow with positive duration computes all 9 compatible features
+        entry.update("incoming", 240, 1700000001.5)
+        feats2, missing2 = entry.to_feature_check()
+        self.assertIsNotNone(feats2)
+        self.assertEqual(missing2, [])
+        self.assertEqual(len(feats2), 9)
+
 
 if __name__ == "__main__":
     unittest.main()

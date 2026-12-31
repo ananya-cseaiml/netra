@@ -143,12 +143,38 @@ npm run build
 
 ---
 
-## Windows Live Packet Capture (Optional — Scapy + Npcap)
+## Windows Live Packet Capture (Scapy + Psutil + Npcap)
 
-Live sniffing requires raw socket privileges and must only be run on networks you own or have explicit permission to monitor:
-1. Install **Npcap** (`https://npcap.com/`) with *"Install Npcap in WinPcap API-compatible Mode"* enabled.
-2. Start Terminal 1 **as Administrator**.
-3. If Npcap is unavailable, NETRA operates cleanly in safe CSV / `.pcap` / `.pcapng` upload mode.
+NETRA supports **two genuine live monitoring modes** streamed over Server-Sent Events (`GET /api/live/stream`):
+1. **Scapy Raw Packet Capture (`live_scapy`)** — captures packet headers only (`store=False`, zero payloads retained) using Scapy in a background worker thread, aggregates 5-tuple flows, tracks TCP/UDP/ICMP/Other protocols, determines direction from the adapter's assigned IPv4/IPv6 addresses, and scores flows with trained Scikit-learn Joblib models only when all 9 required features are present.
+2. **OS Interface Counters (`live_counters`)** — reads genuine kernel RX/TX byte and packet deltas via `psutil` (FastAPI) or `/proc/net/dev` (embedded Linux preview). Does not fabricate per-packet headers or protocol breakdowns.
+
+### Windows Setup Steps
+1. **Install Npcap** from `https://npcap.com/` and check **"Install Npcap in WinPcap API-compatible Mode"**.
+2. **Open PowerShell as Administrator** and install backend dependencies:
+   ```powershell
+   cd backend
+   py -3 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   ```
+3. **Start the FastAPI backend** (Terminal 1, elevated):
+   ```powershell
+   uvicorn main:app --host 127.0.0.1 --port 8000
+   ```
+4. **Start the React + Express frontend** (Terminal 2):
+   ```powershell
+   $env:NETRA_API_URL="http://127.0.0.1:8000"
+   npm run dev
+   ```
+5. Open `http://localhost:3000/#/monitoring`, select your active Wi-Fi or Ethernet adapter, choose **Scapy Raw Packet Capture**, and click **Start Live Capture**.
+
+### Common Troubleshooting
+- **Permission denied / access denied**: Make sure Terminal 1 (running `uvicorn`) was launched via *Run as Administrator*.
+- **`wpcap.dll` / Npcap missing**: Reinstall Npcap with *WinPcap API-compatible Mode* enabled, then restart PowerShell.
+- **No packets appear on selected adapter**: Verify the adapter status is `up`, has an assigned IPv4/IPv6 address, and is not bypassed by a VPN virtual interface. Click **Refresh Adapters** to reload.
+- **Preview / unprivileged environments**: When Scapy or raw sockets are unavailable, NETRA disables fabricated packet claims and offers **OS Interface Counters** plus CSV/PCAP/PCAPNG upload analysis.
+- Only capture traffic on networks you own or have explicit permission to monitor.
 
 ---
 

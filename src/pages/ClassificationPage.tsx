@@ -201,7 +201,7 @@ export function ClassificationPage({
         {/* Distribution */}
         <Panel title="Predicted Traffic Distribution" subtitle="Flow counts across the 3 NETRA traffic categories" className="lg:col-span-5">
           <div className="h-[240px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <BarChart data={data.distribution} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#18253D" vertical={false} />
                 <XAxis dataKey="name" tick={{ fill: '#94A3B8', fontSize: 10 }} axisLine={false} tickLine={false} />

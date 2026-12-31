@@ -20,6 +20,7 @@ import {
   Settings,
   ShieldAlert,
   SlidersHorizontal,
+  WifiOff,
   X,
 } from 'lucide-react';
 import type { HealthResponse, ModuleId } from '../types/netra';
@@ -54,6 +55,8 @@ export function Layout({
   activeModule,
   onSelectModule,
   health,
+  liveStatus = 'stopped',
+  isOnline = true,
   onRefresh,
   refreshing,
   children,
@@ -61,6 +64,8 @@ export function Layout({
   activeModule: ModuleId;
   onSelectModule: (id: ModuleId) => void;
   health: HealthResponse | null;
+  liveStatus?: string;
+  isOnline?: boolean;
   onRefresh: () => void;
   refreshing: boolean;
   children: React.ReactNode;
@@ -73,6 +78,8 @@ export function Layout({
 
   const current = NAV_ITEMS.find((n) => n.id === activeModule) || NAV_ITEMS[0];
   const isSynth = Boolean(health?.active_dataset?.is_synthetic);
+  const isLiveRunning = liveStatus === 'running';
+  const backendOnline = Boolean(health && health.status !== 'degraded' && health.engine !== 'node-only');
 
   const toggleGroup = (grp: string) => {
     setExpandedGroups((prev) => ({ ...prev, [grp]: !prev[grp] }));
@@ -206,11 +213,15 @@ export function Layout({
                 <span className="truncate">
                   {health?.engine === 'fastapi-sklearn' || health?.engine === 'fastapi-python'
                     ? 'FastAPI + Scikit-learn'
-                    : 'Embedded Python ML (.pkl)'}
+                    : health?.engine === 'node-only'
+                      ? 'ML Backend Offline'
+                      : 'Embedded Python ML (.pkl)'}
                 </span>
               </div>
               <div className="text-slate-500 truncate">
-                SQLite {health?.sqlite_version || ''} · {isSynth ? 'Synthetic demo data' : 'Uploaded dataset'}
+                {health?.engine === 'node-only'
+                  ? 'Set NETRA_API_URL or Python 3.11+'
+                  : `SQLite ${health?.sqlite_version || ''} · ${isSynth ? 'Synthetic demo data' : 'Uploaded dataset'}`}
               </div>
             </>
           )}
@@ -236,7 +247,7 @@ export function Layout({
 
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 bg-[#060B14]/95 backdrop-blur-md border-b border-[#18253D] flex items-center justify-between gap-4 no-print">
+        <header className="sticky top-0 z-30 min-h-14 safe-top px-4 sm:px-6 bg-[#060B14]/95 backdrop-blur-md border-b border-[#18253D] flex items-center justify-between gap-3 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileOpen(true)}
@@ -248,26 +259,43 @@ export function Layout({
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="text-slate-500 hidden sm:inline">{current.group}</span>
               <span className="text-slate-600 hidden sm:inline">/</span>
-              <h1 className="font-semibold text-white truncate">{current.label}</h1>
+              <h1 className="font-semibold text-white truncate tracking-tight">{current.label}</h1>
             </div>
-            {health?.active_dataset && (
-              <div className="hidden xl:flex items-center gap-2 text-xs text-slate-400 pl-3 border-l border-[#1E2D45] min-w-0">
-                <span className={isSynth ? 'text-amber-300 whitespace-nowrap' : 'text-emerald-400 whitespace-nowrap'}>
-                  {isSynth ? 'Synthetic demo dataset' : 'Active upload'}
-                </span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="truncate max-w-[180px]">{health.active_dataset.cleaned_row_count.toLocaleString()} flows</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="text-slate-500 whitespace-nowrap">Advisory mode</span>
-              </div>
-            )}
+            <div className="hidden xl:flex items-center gap-2.5 text-xs pl-3 border-l border-[#1E2D45] min-w-0">
+              <span className={`whitespace-nowrap ${backendOnline ? 'text-emerald-400' : 'text-amber-300'}`}>
+                {backendOnline ? 'Backend online' : health ? 'Degraded mode' : 'Connecting'}
+              </span>
+              <span aria-hidden="true" className="text-slate-700">·</span>
+              <button
+                type="button"
+                onClick={() => onSelectModule('monitoring')}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                  isLiveRunning ? 'text-cyan-300 hover:text-cyan-200' : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Open Live Network Monitor"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`w-1.5 h-1.5 rounded-full ${isLiveRunning ? 'bg-cyan-400 animate-pulse' : 'bg-slate-600'}`}
+                />
+                {isLiveRunning ? 'Live capture active' : 'Monitoring stopped'}
+              </button>
+              {health?.active_dataset && (
+                <>
+                  <span aria-hidden="true" className="text-slate-700">·</span>
+                  <span className={`truncate max-w-[160px] ${isSynth ? 'text-amber-300/90' : 'text-slate-400'}`}>
+                    {isSynth ? 'Synthetic demo' : `${health.active_dataset.cleaned_row_count.toLocaleString()} flows`}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             {activeModule !== 'reports' && (
               <button
                 onClick={() => onSelectModule('reports')}
-                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#0F192D] hover:bg-[#162440] border border-[#1E2D45] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#0D1628] hover:bg-[#15223C] border border-[#1E2D45] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <FileBarChart2 className="w-3.5 h-3.5 text-cyan-400" />
                 <span>Reports</span>
@@ -276,7 +304,8 @@ export function Layout({
             <button
               onClick={onRefresh}
               disabled={refreshing}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#0F192D] hover:bg-[#162440] border border-[#1E2D45] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#0D1628] hover:bg-[#15223C] border border-[#1E2D45] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              title="Refresh active view"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
@@ -288,12 +317,76 @@ export function Layout({
               <Download className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Export CSV</span>
             </button>
+            <button
+              onClick={() => onSelectModule('settings')}
+              aria-label="Open Settings"
+              title="Settings & System"
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                activeModule === 'settings'
+                  ? 'bg-blue-600/20 border-cyan-500/35 text-cyan-300'
+                  : 'bg-[#0D1628] hover:bg-[#15223C] border-[#1E2D45] text-slate-300 hover:text-white'
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+            </button>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+        {!isOnline && (
+          <div className="bg-amber-950/55 border-b border-amber-500/35 px-4 py-2 flex items-center gap-2 text-xs text-amber-200 no-print">
+            <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+            <span>No internet connection detected. Displaying last available state until connectivity returns.</span>
+          </div>
+        )}
+
+        <main key={activeModule} className="flex-1 p-4 sm:p-6 pb-24 lg:pb-6 max-w-[1440px] w-full mx-auto page-enter">
           {children}
         </main>
+
+        {/* Mobile Bottom Navigation Bar (Android & narrow viewports) */}
+        <nav
+          aria-label="Mobile quick navigation"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#080E1B]/95 backdrop-blur-md border-t border-[#18253D] safe-bottom no-print"
+        >
+          <div className="grid grid-cols-5 h-16">
+            {([
+              { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+              { id: 'monitoring', label: 'Live', icon: Radio },
+              { id: 'classification', label: 'Classify', icon: Network },
+              { id: 'anomalies', label: 'Anomalies', icon: AlertTriangle },
+            ] as Array<{ id: ModuleId; label: string; icon: React.ComponentType<{ className?: string }> }>).map((item) => {
+              const Icon = item.icon;
+              const active = activeModule === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectModule(item.id)}
+                  className={`flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors cursor-pointer ${
+                    active ? 'text-cyan-300' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <Icon className={`w-5 h-5 ${active ? 'text-cyan-400' : 'text-slate-500'}`} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className={`flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors cursor-pointer ${
+                !['overview', 'monitoring', 'classification', 'anomalies'].includes(activeModule)
+                  ? 'text-cyan-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              aria-label="Open all modules"
+            >
+              <Menu className="w-5 h-5" />
+              <span>More</span>
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
   );

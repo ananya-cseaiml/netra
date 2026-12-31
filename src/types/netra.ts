@@ -148,6 +148,12 @@ export interface OverviewData {
 
 export interface InterfaceInfo {
   name: string;
+  status?: 'up' | 'down' | 'unknown' | string;
+  speed_mbps?: number | null;
+  mtu?: number | null;
+  ipv4?: string | null;
+  ipv6?: string | null;
+  mac_address?: string | null;
   rx_bytes: number;
   rx_packets: number;
   rx_errors: number;
@@ -156,7 +162,111 @@ export interface InterfaceInfo {
   tx_errors: number;
   source: string;
   supports_raw_capture: boolean;
+  scapy_available?: boolean;
   capture_note?: string;
+}
+
+export interface LiveFlow {
+  id: string;
+  src_ip: string;
+  dst_ip: string;
+  src_port: number;
+  dst_port: number;
+  protocol: string;
+  transport: string;
+  direction: 'incoming' | 'outgoing' | 'unknown' | string;
+  packet_count: number;
+  fwd_packets: number;
+  bwd_packets: number;
+  bytes_in: number;
+  bytes_out: number;
+  total_bytes: number;
+  flow_duration: number;
+  avg_packet_size: number;
+  bytes_per_sec: number;
+  packets_per_sec: number;
+  iat_mean: number;
+  first_seen: string;
+  last_seen: string;
+  ml_status: 'scored' | 'incomplete_features' | 'model_not_trained' | string;
+  missing_features: string[];
+  predicted_category: string | null;
+  category_probs: Record<string, number>;
+  anomaly_score: number | null;
+  risk_score: number | null;
+  risk_level: string | null;
+  ml_note: string;
+}
+
+export interface LiveHistoryPoint {
+  timestamp: string;
+  upload_kbps: number;
+  download_kbps: number;
+  packet_rate_pps: number;
+  total_bytes: number;
+  active_flows: number;
+  tcp_packets: number;
+  udp_packets: number;
+  icmp_packets: number;
+  other_packets: number;
+}
+
+export interface LiveEvent {
+  id: string;
+  timestamp: string;
+  level: 'info' | 'warning' | 'error' | string;
+  message: string;
+}
+
+export interface LiveStats {
+  total_packets: number;
+  incoming_packets: number;
+  outgoing_packets: number;
+  total_bytes: number;
+  bytes_in: number;
+  bytes_out: number;
+  upload_bps: number;
+  download_bps: number;
+  upload_kbps: number;
+  download_kbps: number;
+  packet_rate_pps: number;
+  active_flows: number;
+  tcp_packets: number;
+  udp_packets: number;
+  icmp_packets: number;
+  other_packets: number;
+}
+
+export interface LiveSnapshot {
+  status: 'stopped' | 'running' | 'error' | string;
+  mode: 'live_scapy' | 'live_counters' | string;
+  session_id: string | null;
+  interface_name: string | null;
+  local_ips: string[];
+  started_at: string | null;
+  stopped_at: string | null;
+  duration_limit_sec: number;
+  scapy_available: boolean;
+  psutil_available: boolean;
+  supports_raw_capture: boolean;
+  last_error: string | null;
+  direction_method: string;
+  stats: LiveStats;
+  protocol_distribution: Array<{ name: string; value: number }>;
+  history: LiveHistoryPoint[];
+  flows: LiveFlow[];
+  events: LiveEvent[];
+  required_ml_features: string[];
+  updated_at: string;
+}
+
+export interface LiveInterfacesResponse {
+  interfaces: InterfaceInfo[];
+  scapy_available: boolean;
+  psutil_available: boolean;
+  supports_raw_capture: boolean;
+  active_status: string;
+  sessions: MonitoringSession[];
 }
 
 export interface MonitoringSession {
